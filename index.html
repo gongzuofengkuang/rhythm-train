@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>節奏列車超慢跑</title>
+<meta name="claude:search" content="超慢跑節奏遊戲。用手機動作感測估算步頻，踩穩目標節拍就推動列車沿北迴線逐站前進，節奏越穩音樂層次越多。畫面是海岸鐵路與列車，下方有步頻、誤點秒數與樂器燈號。也叫步頻訓練、節拍器跑步遊戲。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<style>
+:root{--sea:#0b4f6c;--deep:#08384d;--foam:#f3fbfa;--sun:#ffc145;--red:#e4432f;--soft:#b9dbe3}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--deep);color:var(--foam);color-scheme:dark;font:16px/1.5 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;border:0;border-radius:10px;min-height:46px;padding:0 16px;cursor:pointer;background:var(--sea);touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.go{background:var(--red);font-weight:700;font-size:18px;min-height:56px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{min-height:100%;display:flex;flex-direction:column;max-width:900px;margin:auto}
+#stage{position:relative;height:42vh;min-height:250px;flex:none;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#cv{width:100%;height:100%;display:block}
+#sign{position:absolute;left:16px;right:16px;bottom:-22px;background:var(--foam);color:#08384d;border-radius:6px;padding:8px 14px 0;overflow:hidden;box-shadow:0 5px 0 #062c3d}
+#sign p{margin:0;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#from{font-size:24px;font-weight:900;line-height:1.2}#to{font-weight:700}
+#bar{height:8px;margin:7px -14px 0;background:#b9dbe3}#bar i{display:block;height:100%;width:0;background:var(--red)}
+main{padding:38px 16px 20px;flex:1;display:flex;flex-direction:column;gap:14px}
+h1{font-size:32px;font-weight:900;line-height:1.05;margin:0}
+main p{margin:0}
+</style>
+<div id="app">
+<div id="stage"><canvas id="cv" aria-label="海岸鐵路上的列車"></canvas>
+<div id="sign"><p><span id="from">蘇澳新站</span><span id="to">下一站 永樂</span></p><div id="bar"><i></i></div></div></div>
+
+<main id="setup">
+<style>
+.row{display:grid;grid-template-columns:5em minmax(0,1fr);align-items:center;gap:8px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.seg button{padding:0 4px}
+.seg [aria-pressed=true]{background:var(--sun);color:#08384d;font-weight:700}
+.small{font-size:14px;color:var(--soft)}
+#msg{background:var(--sun);color:#08384d;padding:10px 14px;border-radius:8px}
+</style>
+<h1>節奏列車</h1>
+<p>你的腳步就是動力。踩穩節拍，列車從蘇澳新一路準點開到花蓮；越穩，音樂樂器越多。</p>
+<div class="row"><span>步頻</span><div class="seg" id="bpmSeg"></div></div>
+<div class="row"><span>時間</span><div class="seg" id="minSeg"></div></div>
+<div class="row"><label for="vol">音量</label><input id="vol" type="range" min="0" max="100" value="70" style="width:100%;height:44px;accent-color:#ffc145"></div>
+<div class="row"><span>提示</span><div class="seg"><button id="voice" aria-pressed="true">語音報站</button><button id="buzz" aria-pressed="true">進站震動</button></div></div>
+<p id="msg" role="status" hidden></p>
+<button class="go" id="start">放進口袋，開跑</button>
+<button id="tap">先用手指點拍試玩</button>
+<p class="small">手機放褲袋或貼身腰包。跑到喘得無法說話，就把步頻調低或停下來走一走。</p>
+<p class="small" id="hist"></p>
+</main>
+
+<main id="run" hidden>
+<style>
+.nums{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px;align-items:end}
+.nums b{display:block;font-size:30px;line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums}
+.nums div:first-child b{font-size:72px;line-height:1}
+.nums span{font-size:14px;color:var(--soft)}
+#state{font-size:20px;font-weight:700;border-radius:8px;padding:10px 14px;background:var(--sea)}
+#state.ok{background:var(--sun);color:#08384d}#state.bad{background:var(--red)}
+#lay{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:0;padding:0;list-style:none}
+#lay li{text-align:center;font-size:14px;padding:9px 0;border-radius:6px;background:#062c3d;color:#8fb8c4}
+#lay li.on{background:var(--foam);color:#08384d;font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto}
+.hold{background:linear-gradient(var(--red),var(--red)) no-repeat 0/0 100% var(--sea);transition:background-size .2s}
+.hold.h{background-size:100% 100%;transition:background-size .9s linear}
+</style>
+<p id="state" role="status">預備</p>
+<div class="nums"><div><span>目前步頻</span><b id="cad">–</b></div><div><span>本站誤點</span><b id="late">0 秒</b></div><div><span>已跑</span><b id="clock">0:00</b></div></div>
+<ul id="lay"></ul>
+<p class="small" id="tip"></p>
+<div class="two"><button class="hold" id="pause">長按暫停</button><button class="hold" id="stop">長按結束</button></div>
+</main>
+
+<main id="end" hidden>
+<style>#res{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}#res dt{font-size:14px;color:var(--soft)}#res dd{margin:0;font-size:32px;font-weight:900;line-height:1.15}</style>
+<h1 id="endT">抵達花蓮</h1>
+<dl id="res"></dl>
+<p class="small">步數由步頻推算，僅供參考。</p>
+<button class="go" id="again">再跑一趟</button>
+</main>
+</div>
+
+<script>
+// 由 50Hz 加速度大小陣列估算步頻（步/分）；沒有明顯節奏時回傳 0
+function estimateCadence(m){
+  const n=m.length; if(n<150) return 0;
+  let mean=0; for(const v of m) mean+=v; mean/=n;
+  let e=0; for(const v of m) e+=(v-mean)**2;
+  if(Math.sqrt(e/n)<0.8) return 0;
+  const d=[]; for(let i=2;i<n-1;i++) d.push((m[i+1]+m[i]-m[i-1]-m[i-2])/2);
+  const k=d.length; let z=0; for(const v of d) z+=v*v; z/=k;
+  const r=l=>{let s=0;for(let i=0;i+l<k;i++)s+=d[i]*d[i+l];return s/(k-l)/z};
+  const peak=(a,b,min)=>{let best=0,at=0;
+    for(let l=a;l<=b;l++){const p=r(l-1),c=r(l),q=r(l+1);
+      if(c>min&&c>=p&&c>q&&c>best){best=c;at=l+(p-q)/(2*(p-2*c+q))}}
+    return at};
+  let s=peak(12,30,.25); if(s>=24) s=peak(12,16,.25)||s; // 每步與每兩步都有峰值時取每步
+  if(s) return 3000/s;
+  const t=peak(28,44,.4); return t?6000/t:0;
+}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const ST=['蘇澳新站','永樂','東澳','南澳','武塔','漢本','和平','和仁','崇德','新城','景美','北埔','花蓮'];
+const TUN=new Set([0,1,2,4,6,7]);
+const LY=['節拍','鼓組','低音','和弦','琶音','主奏'];
+const TOL=7,STEP_UP=30,GRACE=5;
+let cfg={bpm:180,min:12,vol:70,voice:true,buzz:true},hist={runs:0,steps:0,sec:0};
+try{Object.assign(cfg,JSON.parse(localStorage.rt_cfg||'{}'));Object.assign(hist,JSON.parse(localStorage.rt_hist||'{}'))}catch(e){}
+const save=()=>{try{localStorage.rt_cfg=JSON.stringify(cfg);localStorage.rt_hist=JSON.stringify(hist)}catch(e){}};
+
+/* 設定 */
+function seg(id,key,vals,unit){
+  $(id).innerHTML=vals.map(v=>`<button data-v="${v}">${v}${unit}</button>`).join('');
+  const paint=()=>{for(const b of $(id).children)b.setAttribute('aria-pressed',+b.dataset.v===cfg[key])};
+  $(id).onclick=e=>{const b=e.target.closest('button');if(b){cfg[key]=+b.dataset.v;paint();save()}};paint();
+}
+seg('bpmSeg','bpm',[160,170,180,190],'');seg('minSeg','min',[6,12,24,36],'分');
+$('vol').value=cfg.vol;$('vol').oninput=e=>{cfg.vol=+e.target.value;if(master)master.gain.value=cfg.vol/100;save()};
+for(const k of['voice','buzz']){const p=()=>$(k).setAttribute('aria-pressed',cfg[k]);$(k).onclick=()=>{cfg[k]=!cfg[k];p();save()};p()}
+const showHist=()=>{$('hist').textContent=hist.runs?`累計 ${hist.runs} 趟，${Math.round(hist.sec/60)} 分鐘，約 ${Math.round(hist.steps).toLocaleString()} 步`:''};showHist();
+$('lay').innerHTML=LY.map(x=>`<li>${x}</li>`).join('');
+const say=t=>{if(cfg.voice&&window.speechSynthesis)try{const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';u.rate=1.1;speechSynthesis.speak(u)}catch(e){}};
+const buzz=p=>{if(cfg.buzz)try{navigator.vibrate?.(p)}catch(e){}};
+const msg=t=>{$('msg').textContent=t;$('msg').hidden=!t};
+
+/* 感測 */
+let raw=[],grid=[],nextT=0,last=null,seen=0,taps=[],mode='';
+function onMotion(e){
+  const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
+  seen++;const t=performance.now(),v=Math.hypot(a.x,a.y,a.z);
+  if(!last||t-last.t>400){grid=[];nextT=t;last={t,v};return}
+  while(nextT<=t){const f=t===last.t?1:(nextT-last.t)/(t-last.t);grid.push(last.v+(v-last.v)*f);nextT+=20}
+  if(grid.length>200)grid.splice(0,grid.length-200);
+  last={t,v};
+}
+function readCadence(){
+  const now=performance.now();
+  if(mode==='tap'){
+    if(taps.length<4||now-taps[taps.length-1]>900)return 0;
+    const t=taps.slice(-9);return 60000*(t.length-1)/(t[t.length-1]-t[0]);
+  }
+  return !last||now-last.t>500?0:estimateCadence(grid);
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let permP=null;try{permP=window.claude?.use?.('permissions')}catch(e){}
+async function askMotion(){
+  try{const p=await Promise.race([permP,wait(4000)]);if(p?.request)await p.request(['motion'])}catch(e){}
+  try{if(window.DeviceMotionEvent?.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}
+  seen=0;addEventListener('devicemotion',onMotion);await wait(1500);
+  return seen>5;
+}
+
+/* 音樂：每拍一步，八拍一小節 */
+let ac,master,noise,beat=0,nextBeat=0;
+function audio(){
+  if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();
+    const c=ac.createDynamicsCompressor();master.connect(c);c.connect(ac.destination);
+    noise=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  master.gain.value=cfg.vol/100;ac.resume();
+}
+const hz=n=>440*2**((n-69)/12);
+function tone(t,n,len,g,type='triangle',to){
+  const o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(hz(n),t);
+  if(to)o.frequency.exponentialRampToValueAtTime(to,t+len);
+  a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(g,t+.008);a.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(a).connect(master);o.start(t);o.stop(t+len+.02);
+}
+function hiss(t,len,g,f){const s=ac.createBufferSource(),b=ac.createBiquadFilter(),a=ac.createGain();s.buffer=noise;b.type='highpass';b.frequency.value=f;
+  a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.0001,t+len);s.connect(b).connect(a).connect(master);s.start(t);s.stop(t+len)}
+const CH=[[48,64,67,72],[43,62,67,71],[45,64,69,72],[41,65,69,72]],MEL=[76,0,79,0,81,79,0,76,74,0,76,0,79,0,74,0,72,0,76,0,81,0,79,76,77,0,76,0,74,0,72,0];
+function playBeat(t,b,L){
+  const s=b%8,c=CH[(b>>3)%4],d=60/cfg.bpm;
+  tone(t,b%2?84:91,.05,.22,'square');
+  if(L>1){if(s%2===0)tone(t,45,.16,.8,'sine',45);if(s===2||s===6)hiss(t,.14,.35,1500);hiss(t+d/2,.04,.12,7000)}
+  if(L>2&&s%2===0)tone(t,c[0]-(s===6?5:0),d*1.7,.4);
+  if(L>3&&(s===0||s===3))for(const n of c.slice(1))tone(t,n,d*2.6,.09,'sawtooth');
+  if(L>4)tone(t+d/2,c[1+b%3]+12,d*.9,.13);
+  if(L>5){const n=MEL[b%32];if(n)tone(t,n,d*1.6,.2,'square')}
+}
+setInterval(()=>{
+  if(!ac||!G||G.phase!=='run')return;
+  if(nextBeat<ac.currentTime-.3)nextBeat=ac.currentTime+.05;
+  while(nextBeat<ac.currentTime+.15){playBeat(nextBeat,beat++,G.layers);nextBeat+=60/cfg.bpm}
+},30);
+
+/* 遊戲 */
+let G=null,lock=null,startId=0;
+const view=v=>{for(const x of['setup','run','end'])$(x).hidden=x!==v};
+const wake=async()=>{try{lock=await navigator.wakeLock?.request('screen')}catch(e){}};
+async function begin(m){
+  const id=++startId;msg('');mode=m;taps=[];grid=[];last=null;audio();
+  if(m==='motion'){
+    $('start').disabled=true;$('start').textContent='檢查感測器…';
+    const ok=await askMotion();$('start').disabled=false;$('start').textContent='放進口袋，開跑';
+    if(id!==startId)return;
+    if(!ok){removeEventListener('devicemotion',onMotion);msg('這裡收不到動作感測。Claude App 內不開放，請改用手機 Chrome 開啟這一頁並允許「動作」；也可以先用手指點拍試玩。');return}
+  }
+  wake();
+  G={phase:'count',cd:m==='tap'?3:8,sec:12,secLen:cfg.min*60/12,i:0,pos:0,t:0,el:0,steps:0,okT:0,streak:0,off:0,layers:1,top:1,ontime:0,cad:0,moved:false};
+  $('tip').textContent=m==='tap'?'跟著節拍，用兩根手指輪流點上方的風景。':'保持螢幕亮著，可調低亮度。步頻約落後 3 秒更新。';
+  view('run');say(m==='tap'?'準備點拍':'請把手機放好');
+}
+$('start').onclick=()=>begin('motion');$('tap').onclick=()=>begin('tap');
+$('stage').addEventListener('pointerdown',e=>{if(mode==='tap'&&G?.phase==='run'){taps.push(performance.now());if(taps.length>12)taps.shift()}});
+function hold(id,f){const b=$(id);let h;const off=()=>{clearTimeout(h);b.classList.remove('h')};
+  b.onpointerdown=()=>{b.classList.add('h');h=setTimeout(()=>{off();f()},900)};b.onpointerup=b.onpointerleave=b.onpointercancel=off;b.oncontextmenu=e=>e.preventDefault();
+  b.onkeydown=e=>{if(e.key==='Enter'&&!e.repeat)f()}}
+function pause(p){if(!G)return;if(p&&G.phase==='run'){G.phase='pause';say('暫停')}else if(!p&&G.phase==='pause'){G.phase='run';audio();wake();grid=[];last=null;taps=[];nextBeat=0;say('繼續')}
+  $('pause').textContent=G.phase==='pause'?'長按繼續':'長按暫停'}
+hold('pause',()=>pause(G?.phase==='run'));hold('stop',()=>finish(false));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true)});
+$('again').onclick=()=>{G=null;view('setup');sign()};
+function finish(done){
+  if(!G||G.phase==='end')return;G.phase='end';removeEventListener('devicemotion',onMotion);try{lock?.release()}catch(e){}
+  if(G.el>5&&mode==='motion'){hist.runs++;hist.steps+=G.steps;hist.sec+=G.el;save();showHist()}
+  $('pause').textContent='長按暫停';$('endT').textContent=done?'抵達花蓮':`停在${ST[G.i]}`;
+  $('res').innerHTML=[['準點進站',`${G.ontime} / ${G.i}`],['節奏穩定',`${G.el?Math.round(G.okT/G.el*100):0}%`],['步數',`約 ${Math.round(G.steps).toLocaleString()}`],['最多樂器',`${G.top} 層`]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  view('end');say(done?'終點花蓮到了，辛苦了，慢慢走一下再休息':'本趟結束');
+}
+function sign(){const i=G?G.i:0;$('from').textContent=ST[i];$('to').textContent=i<12?'下一站 '+ST[i+1]:'終點站';$('bar').firstChild.style.width=(G?Math.min(1,G.pos/G.secLen)*100:0)+'%'}
+function state(t,c){const s=$('state');if(s.textContent!==t)s.textContent=t;s.className=c}
+function tick(dt){
+  if(!G)return;
+  if(G.phase==='count'){G.cd-=dt;state(`${Math.max(1,Math.ceil(G.cd))} 秒後發車`,'');if(G.cd<=0){G.phase='run';beat=0;nextBeat=0;say('跟著節拍，出發')}return}
+  if(G.phase==='pause'){state('已暫停','');return}
+  if(G.phase!=='run')return;
+  const c=G.cad=readCadence(),diff=c-cfg.bpm,ok=c>0&&Math.abs(diff)<=TOL;
+  if(!G.moved){state('等待你的腳步','');if(c)G.moved=true;else return}
+  G.el+=dt;G.t+=dt;G.steps+=c/60*dt;
+  // 踩快只能追回誤點，不能提早開
+  G.pos=Math.min(G.t,G.pos+Math.min(c/cfg.bpm,1.06)*dt);
+  if(ok){G.okT+=dt;G.off=0;G.streak+=dt;if(G.streak>=STEP_UP&&G.layers<6){G.streak=0;G.layers++;G.top=Math.max(G.top,G.layers)}}
+  else{G.off+=dt;G.streak=0;if(G.off>=GRACE){G.off=0;if(G.layers>1){G.layers--;buzz([60,80,60])}}}
+  state(ok?(G.layers<6?`很穩，${Math.ceil(STEP_UP-G.streak)} 秒後加入${LY[G.layers]}`:'全員合奏，保持住'):!c?'找不到腳步，跟上節拍':diff>0?'太快了，放鬆慢一點':'步子小一點，跟上節拍',ok?'ok':'bad');
+  if(G.pos>=G.secLen-.01){
+    const late=Math.round(G.t-G.pos),on=late<=3;if(on)G.ontime++;G.i++;G.pos=0;G.t=0;buzz(400);
+    if(G.i>=12){sign();finish(true);return}
+    say(`${ST[G.i]}到了，${on?'準點':`晚${late}秒`}`);
+  }
+}
+let uiT=0;
+function ui(){
+  sign();if(!G||!$('run').offsetParent)return;
+  $('cad').textContent=G.cad?Math.round(G.cad):'–';$('late').textContent=Math.round(Math.max(0,G.t-G.pos))+' 秒';
+  $('clock').textContent=Math.floor(G.el/60)+':'+String(Math.floor(G.el%60)).padStart(2,'0');
+  [...$('lay').children].forEach((l,i)=>l.classList.toggle('on',i<G.layers));
+}
+
+/* 風景 */
+const cv=$('cv'),x=cv.getContext('2d');let W=0,H=0,sx=0,v=0;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const rs=new ResizeObserver(()=>{const d=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);draw()});rs.observe(cv);
+function ridge(off,base,amp,col,k){x.fillStyle=col;x.beginPath();x.moveTo(0,H);for(let i=0;i<=W+8;i+=8){const p=(i+off)*k;x.lineTo(i,base-amp*(.55+.3*Math.sin(p)+.15*Math.sin(p*2.7+1)+.08*Math.sin(p*6.1)))}x.lineTo(W+8,H);x.fill()}
+function draw(){
+  if(!W)return;const g=x.createLinearGradient(0,0,0,H*.55);g.addColorStop(0,'#2a9bb8');g.addColorStop(1,'#ffe3a1');x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='#fff3cf';x.beginPath();x.arc(W*.74,H*.3,H*.09,0,7);x.fill();
+  const s=x.createLinearGradient(0,H*.46,0,H*.8);s.addColorStop(0,'#5cc0cb');s.addColorStop(1,'#0b6c8a');x.fillStyle=s;x.fillRect(0,H*.46,W,H);
+  x.fillStyle='#fff3cf99';for(let i=0;i<7;i++)x.fillRect(W*.74-(34-i*3)+Math.sin(sx/60+i)*6,H*(.485+i*.03),68-i*6,2);
+  // 斷崖從左側伸入海面
+  for(const[f,b,a,c]of[[.05,.5,.3,'#5d9c9c'],[.12,.56,.4,'#2f7566']]){x.save();x.beginPath();x.moveTo(0,0);x.lineTo(W*(b-.02),0);x.quadraticCurveTo(W*(b+.02),H*.4,W*(b+.12),H*.58);x.lineTo(0,H*.62);x.clip();ridge(sx*f,H*.55,H*a,c,.013);x.restore()}
+  ridge(sx*.6,H*.78,H*.09,'#1d5a45',.03);
+  const y=H*.76;x.fillStyle='#4b3b35';x.fillRect(0,y,W,H-y);x.fillStyle='#8d7566';for(let i=-(sx%22);i<W;i+=22)x.fillRect(i,y+3,12,4);x.fillStyle='#d9e4e6';x.fillRect(0,y,W,3);
+  const u=Math.min(W*.2,120),h=u*.36,tx=W*.5-u*1.65,by=y-6-(v>5&&!calm?Math.abs(Math.sin(sx/26))*1.5:0);
+  for(let c=0;c<3;c++){const X=tx+c*(u+5);
+    x.fillStyle='#22313a';for(const q of[.18,.32,.68,.82]){x.beginPath();x.arc(X+u*q,y-4,5,0,7);x.fill()}
+    x.fillStyle='#e4432f';x.beginPath();c===2?x.roundRect(X,by-h,u,h,[5,h*.7,8,3]):x.roundRect(X,by-h,u,h,5);x.fill();
+    x.fillStyle='#b52f1f';x.fillRect(X+2,by-h*.2,u-4,h*.14);x.fillStyle='#f3fbfa';x.fillRect(X+1,by-h*.36,u-3,h*.13);
+    x.fillStyle='#143b4c';for(let w=0;w<(c===2?3:4);w++)x.fillRect(X+u*(.09+w*.22),by-h*.8,u*.15,h*.32);
+    if(c===2){x.beginPath();x.moveTo(X+u*.76,by-h*.8);x.lineTo(X+u*.87,by-h*.8);x.lineTo(X+u*.96,by-h*.48);x.lineTo(X+u*.76,by-h*.48);x.fill()}
+  }
+  const p=G?G.pos/G.secLen:0;
+  if(G&&G.phase!=='end'&&TUN.has(G.i)&&p>.4&&p<.7){x.fillStyle='rgba(6,24,34,.72)';x.fillRect(0,0,W,H);x.fillStyle='#ffc145';for(let i=-(sx%130);i<W;i+=130)x.fillRect(i,H*.3,34,5)}
+}
+let lt=performance.now(),acc=0;
+setInterval(()=>{const n=performance.now(),dt=Math.min(.5,(n-lt)/1000);lt=n;tick(dt);if((uiT+=dt)>.2){uiT=0;ui()}},100);
+let ft=performance.now();
+function frame(n){const dt=Math.min(.05,(n-ft)/1000);ft=n;
+  const want=!G||G.phase==='end'?25:G.phase==='run'?G.cad*.6:0;v+=(want-v)*Math.min(1,dt*1.5);if(!calm)sx+=v*dt;draw();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
