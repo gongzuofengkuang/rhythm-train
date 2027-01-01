@@ -100,7 +100,8 @@ h2{font-size:22px;font-weight:900;line-height:1.2;margin:14px 0 0}
 <dl id="res"></dl>
 <div id="gain" style="display:grid;gap:6px"></div>
 <p class="small">步數由步頻推算，僅供參考。</p>
-<button class="go" id="again">再跑一趟</button>
+<button class="go" id="home">回主畫面</button>
+<button id="again">同設定再跑一趟</button>
 </main>
 </div>
 
@@ -317,7 +318,7 @@ setInterval(()=>{
 
 /* 遊戲 */
 let lock=null,startId=0;
-const view=v=>{for(const x of['setup','run','end'])$(x).hidden=x!==v};
+const view=v=>{for(const x of['setup','run','end'])$(x).hidden=x!==v;scrollTo(0,0)};
 const wake=async()=>{try{lock=await navigator.wakeLock?.request('screen')}catch(e){}};
 async function begin(m){
   const id=++startId;demo(false);msg('');mode=m;taps=[];recent=[];grid=[];last=null;audio();
@@ -342,7 +343,8 @@ function pause(p){if(!G)return;if(p&&G.phase==='run'){G.phase='pause';say('暫�
   $('pause').textContent=G.phase==='pause'?'長按繼續':'長按暫停'}
 hold('pause',()=>pause(G?.phase==='run'));hold('stop',()=>finish(false));
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause(true);demo(false)}});
-$('again').onclick=()=>{G=null;theme=null;view('setup');sign()};
+const home=()=>{G=null;theme=null;view('setup');sign()};
+$('home').onclick=home;$('again').onclick=()=>{home();begin(mode)};
 function finish(done){
   if(!G||G.phase==='end')return;G.phase='end';removeEventListener('devicemotion',onMotion);try{lock?.release()}catch(e){}
   let gain=[];if(G.el>5&&mode==='motion'){hist.runs++;hist.steps+=G.steps;hist.sec+=G.el;gain=reward(done);save();showHist()}
